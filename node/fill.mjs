@@ -26,7 +26,17 @@ for (let i = 0; i < pairs; i++) {
   seq++;
   const buy = await order({ client_order_id: `mf1.${COMMIT8}.${seq}`, symbol: 'BTC-USD', asset_class: 'crypto', side: 'buy', type: 'market', notional, time_in_force: 'gtc' });
   console.log('buy', seq, buy.order?.status, 'filled', buy.order?.filled_qty);
-  const qty = buy.order?.filled_qty;
+  // Market fills land asynchronously: poll the order until filled_qty shows.
+  let qty = buy.order?.filled_qty;
+  for (let t = 0; (!qty || +qty <= 0) && t < 30; t++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const r = await fetch(`${API}/v1/orders?limit=50`, { headers: { authorization: `Bearer ${KEY}` } });
+    const d = await r.json();
+    const o = (d.items || []).find((x) => x.client_order_id === `mf1.${COMMIT8}.${seq}`);
+    qty = o?.filled_qty;
+    if (o && ['cancelled', 'rejected', 'expired'].includes(o.status)) break;
+  }
+  console.log('buy filled qty', qty);
   if (!qty || +qty <= 0) throw new Error('buy did not fill; not selling');
   await new Promise((r) => setTimeout(r, 5000));
   seq++;
