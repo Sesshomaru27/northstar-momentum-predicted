@@ -36,12 +36,24 @@ async function api(path, init = {}) {
   return JSON.parse(t);
 }
 
+const SYM_OF_PAIR = { XBTUSD: 'BTC-USD', ETHUSD: 'ETH-USD', SOLUSD: 'SOL-USD' };
 async function closes(pair) {
-  const r = await fetch(`https://api.kraken.com/0/public/OHLC?pair=${pair}&interval=15`);
-  const d = await r.json();
-  if (d.error?.length) throw new Error(d.error.join(','));
-  const k = Object.keys(d.result).find((x) => x !== 'last');
-  return d.result[k].map((c) => +c[4]).filter((x) => x > 0);
+  // Kraken first (15m OHLC); Coinbase 15m candles as fallback. Both public.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch(`https://api.kraken.com/0/public/OHLC?pair=${pair}&interval=15`, { signal: AbortSignal.timeout(15000) });
+      const d = await r.json();
+      if (d.error?.length) throw new Error(d.error.join(','));
+      const k = Object.keys(d.result).find((x) => x !== 'last');
+      const cs = d.result[k].map((c) => +c[4]).filter((x) => x > 0);
+      if (cs.length >= 60) return cs;
+      throw new Error('short kraken series');
+    } catch (e) { if (attempt === 1) console.error('kraken', pair, e.message, '- trying coinbase'); }
+  }
+  const r = await fetch(`https://api.exchange.coinbase.com/products/${SYM_OF_PAIR[pair]}/candles?granularity=900`, { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`coinbase ${r.status}`);
+  const rows = await r.json(); // [time, low, high, open, close, volume], newest first
+  return rows.map((c) => +c[4]).filter((x) => x > 0).reverse();
 }
 
 const ema = (xs, n) => { const a = 2 / (n + 1); let e = xs[0]; for (const x of xs) e = a * x + (1 - a) * e; return e; };
@@ -66,7 +78,9 @@ async function tick() {
   const held = new Map(items.map((p) => [p.symbol, +p.qty]));
   console.log(new Date().toISOString(), 'equity', equity.toFixed(2), 'frac', TOTAL_FRAC);
   for (const [sym, pair, w] of SYMS) {
-    const { score, price } = signal(await closes(pair));
+    let score, price;
+    try { ({ score, price } = signal(await closes(pair))); }
+    catch (e) { console.error(sym, 'signal failed', e.message); continue; }
     const strength = Math.max(0, Math.min(1, (score - 0.15) / 1.2));
     const target = equity * TOTAL_FRAC * w * strength;
     const cur = (held.get(sym) || 0) * price;
