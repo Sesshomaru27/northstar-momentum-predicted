@@ -1,0 +1,4 @@
+*.log
+.env
+agent-secret.json
+node_modules/
