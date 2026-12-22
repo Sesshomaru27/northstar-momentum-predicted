@@ -92,11 +92,13 @@ async function tick() {
     const id = `mf1.${COMMIT8}.${seq}`;
     const body = delta > 0
       ? { client_order_id: id, symbol: sym, asset_class: 'crypto', side: 'buy', type: 'market', notional: delta.toFixed(2), time_in_force: 'gtc' }
-      : { client_order_id: id, symbol: sym, asset_class: 'crypto', side: 'sell', type: 'market', qty: Math.min(held.get(sym) || 0, -delta / price).toFixed(6), time_in_force: 'gtc' };
+      : { client_order_id: id, symbol: sym, asset_class: 'crypto', side: 'sell', type: 'market', qty: (Math.floor(Math.min(held.get(sym) || 0, -delta / price) * 1e6) / 1e6).toFixed(6), time_in_force: 'gtc' };
     if (body.side === 'sell' && +body.qty <= 0) continue;
     if (DRY) { console.log('DRY', JSON.stringify(body)); continue; }
-    const a = await api('/v1/orders', { method: 'POST', body: JSON.stringify(body) });
-    console.log('order', id, a.order?.status, a.receipt?.order_id);
+    try {
+      const a = await api('/v1/orders', { method: 'POST', body: JSON.stringify(body) });
+      console.log('order', id, a.order?.status, a.receipt?.order_id);
+    } catch (e) { console.error(sym, 'order failed', id, e.message); }
   }
 }
 

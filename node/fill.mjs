@@ -30,7 +30,7 @@ for (let i = 0; i < pairs; i++) {
   if (!qty || +qty <= 0) throw new Error('buy did not fill; not selling');
   await new Promise((r) => setTimeout(r, 5000));
   seq++;
-  const sell = await order({ client_order_id: `mf1.${COMMIT8}.${seq}`, symbol: 'BTC-USD', asset_class: 'crypto', side: 'sell', type: 'market', qty, time_in_force: 'gtc' });
+  const sell = await order({ client_order_id: `mf1.${COMMIT8}.${seq}`, symbol: 'BTC-USD', asset_class: 'crypto', side: 'sell', type: 'market', qty: (Math.floor(+qty * 1e6) / 1e6).toFixed(6), time_in_force: 'gtc' });
   console.log('sell', seq, sell.order?.status, 'filled', sell.order?.filled_qty);
   if (i + 1 < pairs) await new Promise((r) => setTimeout(r, 60000));
 }
